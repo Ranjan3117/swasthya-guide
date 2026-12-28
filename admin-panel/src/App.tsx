@@ -4,10 +4,12 @@ import type { AdminUser, AppSettings, AuditLog, LicenseKey, OverviewStats } from
 
 type Tab = 'overview' | 'keys' | 'users' | 'settings' | 'audit';
 
+const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+
 export function App() {
-  const [apiUrl, setApiUrl] = useState(() => localStorage.getItem('sg_admin_api') ?? 'http://localhost:4000');
+  const [apiUrl, setApiUrl] = useState(() => localStorage.getItem('sg_admin_api') ?? DEFAULT_API_URL);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('sg_admin_token'));
-  const [email, setEmail] = useState('owner@swasthyaguide.local');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');

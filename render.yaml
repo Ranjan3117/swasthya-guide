@@ -1,0 +1,53 @@
+services:
+  # 1. SwasthyaGuide Backend API (Auth, 7-day Trial, License Keys, Admin API, Gemini Proxy, PubMed/OpenFDA)
+  - type: web
+    name: swasthya-guide-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: node dist/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TRIAL_DAYS
+        value: "7"
+      - key: TRIAL_DAILY_AI_LIMIT
+        value: "10"
+      - key: PRO_DAILY_AI_LIMIT
+        value: "200"
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: DATA_FILE_PATH
+        value: ./data/swasthya_db.json
+      - key: CORS_ORIGINS
+        value: https://swasthya-guide-admin.onrender.com,http://localhost:5173
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_NAME
+        value: SwasthyaGuide Owner
+      - key: GEMINI_API_KEY
+        sync: false
+
+  # 2. SwasthyaGuide Owner Admin Panel (Free Static Site + HTTPS)
+  - type: web
+    name: swasthya-guide-admin
+    runtime: static
+    rootDir: admin-panel
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: VITE_API_URL
+        value: https://swasthya-guide-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

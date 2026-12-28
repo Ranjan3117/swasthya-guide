@@ -1,5 +1,7 @@
 import cors from 'cors';
 import express from 'express';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { config } from './config.js';
 import { db } from './db/database.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
@@ -15,6 +17,7 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -22,16 +25,17 @@ export function createApp() {
     next();
   });
 
+  const allowAnyOrigin = config.corsOrigins.includes('*');
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || config.corsOrigins.includes('*') || config.corsOrigins.includes(origin)) {
+        if (!origin || allowAnyOrigin || config.corsOrigins.includes(origin)) {
           callback(null, true);
           return;
         }
         callback(null, false);
       },
-      credentials: true,
+      credentials: !allowAnyOrigin,
     }),
   );
   app.use(express.json({ limit: '512kb' }));
@@ -40,7 +44,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'swasthya-guide-backend',
-      version: '1.0.0',
+      version: '2.0.0',
       geminiConfigured: Boolean(config.geminiApiKey),
       supportedLanguages: ['en', 'hi', 'gu'],
       timestamp: new Date().toISOString(),
@@ -85,10 +89,13 @@ export function createApp() {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isEntrypoint =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isEntrypoint) {
   const app = createApp();
-  app.listen(config.port, () => {
-    console.log(`SwasthyaGuide API listening on http://localhost:${config.port}`);
+  app.listen(config.port, '0.0.0.0', () => {
+    console.log(`SwasthyaGuide API listening on http://0.0.0.0:${config.port}`);
     if (config.usingDefaultJwtSecret) {
       console.warn('[SECURITY] Using default dev JWT_SECRET. Set a strong JWT_SECRET in .env before production.');
     }

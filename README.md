@@ -5,7 +5,10 @@ Multilingual full-stack health companion (**English • हिन्दी • �
 - **Backend API (`backend/`)** — Auth, server-verified 7-day trial with device anti-abuse, cryptographic license keys, multilingual encyclopedia seed, deterministic red-flag emergency triage (`108 / 112`), and Gemini API proxy.
 - **Admin Panel (`admin-panel/`)** — Owner console for manual-payment key issuance, user/trial control, device reset/revocation, multilingual announcements, and audit trail.
 
-## Quick Start
+## Cloud Hosting (Phone-Only / Live HTTPS)
+Deploy **both** the Backend API (`swasthya-guide-api`) and Admin Panel (`swasthya-guide-admin`) directly from your phone browser using [`render.yaml`](render.yaml). See the full step-by-step guide in [`docs/CLOUD_HOSTING.md`](docs/CLOUD_HOSTING.md).
+
+## Quick Start (Local Development)
 
 ### 1. Backend API (`http://localhost:4000`)
 ```bash
