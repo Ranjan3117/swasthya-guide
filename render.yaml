@@ -6,7 +6,7 @@ services:
     plan: free
     region: singapore
     rootDir: backend
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: node dist/index.js
     healthCheckPath: /api/health
     autoDeploy: true
@@ -26,7 +26,7 @@ services:
       - key: DATA_FILE_PATH
         value: ./data/swasthya_db.json
       - key: CORS_ORIGINS
-        value: https://swasthya-guide-admin.onrender.com,http://localhost:5173
+        value: "*"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
