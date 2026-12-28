@@ -336,6 +336,28 @@ export function App() {
                     {overview.gemini.lastError && ` — Last error: ${overview.gemini.lastError}`}
                   </div>
                 </div>
+                <button
+                  className="btn btn-ghost"
+                  onClick={async () => {
+                    setNotice('Testing Gemini AI connection...');
+                    try {
+                      const r = await api.request<{ ok: boolean; model: string; latencyMs: number; error: string | null }>(
+                        '/api/admin/test-gemini',
+                        { method: 'POST' },
+                      );
+                      setNotice(
+                        r.ok
+                          ? `Gemini AI OK ✓ (${r.model} in ${r.latencyMs}ms)`
+                          : `Gemini test failed: ${r.error ?? 'Unknown error'}`,
+                      );
+                      await loadAll();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Gemini test failed');
+                    }
+                  }}
+                >
+                  Test AI
+                </button>
               </div>
             )}
             {overview.storage && (

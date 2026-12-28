@@ -152,7 +152,7 @@ export async function askHealthAi(params: {
 
   const modelsToTry = Array.from(
     new Set([
-      ...(mode === 'deep' ? ['gemini-3.8-flash', config.geminiModel] : [config.geminiModel]),
+      config.geminiModel,
       'gemini-3.5-flash-lite',
       'gemini-3.1-flash-lite',
       'gemini-3.6-flash',
@@ -160,27 +160,51 @@ export async function askHealthAi(params: {
     ]),
   );
 
-  try {
-    let text = '';
-    const errors: string[] = [];
+  const deadline = Date.now() + 34000;
+  let text = '';
+  const errors: string[] = [];
 
-    for (const model of modelsToTry) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const response = await fetch(endpoint, {
+  for (const model of modelsToTry) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 3500) break;
+
+    const perAttemptTimeout = Math.min(16000, remainingMs);
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+    try {
+      const payload = (includeThinking: boolean) => ({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: question }] }],
+        generationConfig: {
+          maxOutputTokens: mode === 'simple' ? 850 : 1600,
+          ...(includeThinking
+            ? { thinkingConfig: { thinkingLevel: mode === 'deep' ? 'LOW' : 'MINIMAL' } }
+            : {}),
+        },
+      });
+
+      let response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-goog-api-key': config.geminiApiKey,
         },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: question }] }],
-          generationConfig: {
-            maxOutputTokens: mode === 'simple' ? 900 : 1800,
-          },
-        }),
-        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify(payload(true)),
+        signal: AbortSignal.timeout(perAttemptTimeout),
       });
+
+      // Retry without thinkingConfig if a specific model rejects it with HTTP 400
+      if (response.status === 400 && deadline - Date.now() > 4000) {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': config.geminiApiKey,
+          },
+          body: JSON.stringify(payload(false)),
+          signal: AbortSignal.timeout(Math.min(14000, deadline - Date.now())),
+        });
+      }
 
       if (!response.ok) {
         let reason = '';
@@ -193,7 +217,7 @@ export async function askHealthAi(params: {
         const msg = `HTTP ${response.status} on ${model}${reason}`;
         errors.push(msg);
         console.warn(`[Gemini] ${msg}`);
-        if (response.status === 404 || response.status === 429 || response.status === 503) {
+        if (response.status === 404 || response.status === 429 || response.status === 503 || response.status === 500) {
           continue;
         }
         lastGeminiError = msg;
@@ -210,37 +234,63 @@ export async function askHealthAi(params: {
         break;
       }
       errors.push(`Empty response on ${model}`);
+    } catch (err) {
+      const msg = `${model}: ${err instanceof Error ? err.message : 'Network error'}`;
+      errors.push(msg);
+      console.warn(`[Gemini] ${msg}`);
+      continue;
     }
+  }
 
-    if (!text) {
-      lastGeminiError = errors[errors.length - 1] ?? 'Empty response from Gemini API';
-      return buildFallbackAnswer(question, mode, language, triage);
-    }
-
-    const matches = findRelevantEntries(question);
-    const localCitations = matches.flatMap((m) =>
-      m.researchHighlights.map((r) => ({ title: r.title, source: r.source, url: r.url })),
-    );
-    const pubmedCitations =
-      mode === 'deep'
-        ? (await searchPubMed(question, 3)).map((a) => ({
-            title: a.title,
-            source: `${a.journal} (${a.year}) • PMID ${a.pmid}`,
-            url: a.url,
-          }))
-        : [];
-    return {
-      answer: `${triage.isEmergency ? `⚠️ ${triage.message}\n\n` : ''}${text}`,
-      mode,
-      language,
-      provider: 'gemini',
-      triage,
-      citations: [...pubmedCitations, ...localCitations].slice(0, 5),
-      disclaimer: DISCLAIMERS[language],
-    };
-  } catch (err) {
-    lastGeminiError = err instanceof Error ? err.message : 'Network error calling Gemini API';
-    console.warn(`[Gemini] ${lastGeminiError}`);
+  if (!text) {
+    lastGeminiError = errors[errors.length - 1] ?? 'Empty response from Gemini API';
     return buildFallbackAnswer(question, mode, language, triage);
   }
+
+  const matches = findRelevantEntries(question);
+  const localCitations = matches.flatMap((m) =>
+    m.researchHighlights.map((r) => ({ title: r.title, source: r.source, url: r.url })),
+  );
+  const pubmedCitations =
+    mode === 'deep'
+      ? (await searchPubMed(question, 3)).map((a) => ({
+          title: a.title,
+          source: `${a.journal} (${a.year}) • PMID ${a.pmid}`,
+          url: a.url,
+        }))
+      : [];
+  return {
+    answer: `${triage.isEmergency ? `⚠️ ${triage.message}\n\n` : ''}${text}`,
+    mode,
+    language,
+    provider: 'gemini',
+    triage,
+    citations: [...pubmedCitations, ...localCitations].slice(0, 5),
+    disclaimer: DISCLAIMERS[language],
+  };
+}
+
+export async function testGeminiConnection(): Promise<{
+  ok: boolean;
+  model: string;
+  latencyMs: number;
+  error: string | null;
+}> {
+  const start = Date.now();
+  if (!config.geminiApiKey) {
+    return { ok: false, model: config.geminiModel, latencyMs: 0, error: 'GEMINI_API_KEY is not set' };
+  }
+  const result = await askHealthAi({
+    question: 'Reply with exactly: OK',
+    mode: 'simple',
+    language: 'en',
+  });
+  const latencyMs = Date.now() - start;
+  const ok = result.provider === 'gemini';
+  return {
+    ok,
+    model: lastWorkingModel ?? config.geminiModel,
+    latencyMs,
+    error: ok ? null : (lastGeminiError ?? 'Fallback returned'),
+  };
 }

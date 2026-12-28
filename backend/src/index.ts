@@ -46,7 +46,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'swasthya-guide-backend',
-      version: '3.0.0',
+      version: '3.0.1',
       geminiConfigured: Boolean(config.geminiApiKey),
       geminiModel: config.geminiModel,
       storage: storage.mode,
