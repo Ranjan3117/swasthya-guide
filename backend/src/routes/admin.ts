@@ -4,6 +4,7 @@ import { db, sanitizeUser } from '../db/database.js';
 import type { LicenseKeyRecord, LicensePlan } from '../db/types.js';
 import { requireAdmin, requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import { generateId, generateLicenseKeyCode } from '../services/crypto.js';
+import { getGeminiStatus } from '../services/gemini.js';
 
 export const adminRouter = Router();
 
@@ -74,6 +75,7 @@ adminRouter.get('/overview', (_req, res) => {
     revenueInr,
     aiCallsToday,
     totalHealthLogs: db.data.healthLogs.length,
+    gemini: getGeminiStatus(),
   });
 });
 

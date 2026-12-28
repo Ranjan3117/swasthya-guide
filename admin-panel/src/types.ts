@@ -9,6 +9,11 @@ export interface OverviewStats {
   revenueInr: number;
   aiCallsToday: number;
   totalHealthLogs: number;
+  gemini?: {
+    configured: boolean;
+    model: string;
+    lastError: string | null;
+  };
 }
 
 export interface Entitlement {

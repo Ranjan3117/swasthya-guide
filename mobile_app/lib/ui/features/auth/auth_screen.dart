@@ -20,6 +20,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _serverCtrl = TextEditingController();
   bool _isRegister = false;
   bool _showServerConfig = false;
+  bool _obscurePassword = true;
 
   @override
   void initState() {
@@ -40,14 +41,14 @@ class _AuthScreenState extends State<AuthScreen> {
     await widget.controller.updateServerUrl(_serverCtrl.text);
     if (_isRegister) {
       await widget.controller.register(
-        name: _nameCtrl.text,
-        email: _emailCtrl.text,
-        password: _passwordCtrl.text,
+        name: _nameCtrl.text.trim(),
+        email: _emailCtrl.text.trim(),
+        password: _passwordCtrl.text.trim(),
       );
     } else {
       await widget.controller.login(
-        email: _emailCtrl.text,
-        password: _passwordCtrl.text,
+        email: _emailCtrl.text.trim(),
+        password: _passwordCtrl.text.trim(),
       );
     }
   }
@@ -157,10 +158,14 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: _passwordCtrl,
-                        obscureText: true,
+                        obscureText: _obscurePassword,
                         decoration: InputDecoration(
                           labelText: l10n.passwordLabel,
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscurePassword ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -177,7 +182,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           controller: _serverCtrl,
                           decoration: InputDecoration(
                             labelText: l10n.serverUrlLabel,
-                            hintText: 'http://10.0.2.2:4000',
+                            hintText: 'https://swasthya-guide-api-ziog.onrender.com',
                           ),
                         ),
                         const SizedBox(height: 12),

@@ -115,6 +115,28 @@ class JsonDatabase {
         lastActiveAt: now.toISOString(),
       });
       this.writeAtomic(db);
+      return;
+    }
+
+    let changed = false;
+    if (existing.role !== 'admin') {
+      existing.role = 'admin';
+      changed = true;
+    }
+    if (!existing.isLifetimePro) {
+      existing.isLifetimePro = true;
+      changed = true;
+    }
+    if (existing.blocked) {
+      existing.blocked = false;
+      changed = true;
+    }
+    if (config.adminPasswordExplicit) {
+      existing.passwordHash = hashPassword(config.adminPassword);
+      changed = true;
+    }
+    if (changed) {
+      this.writeAtomic(db);
     }
   }
 

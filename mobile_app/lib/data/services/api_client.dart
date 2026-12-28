@@ -32,7 +32,7 @@ class ApiClient {
   Future<Map<String, dynamic>> get(String path) async {
     final res = await http
         .get(Uri.parse('$_cleanBase$path'), headers: _headers())
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 45));
     return _decode(res);
   }
 
@@ -43,7 +43,7 @@ class ApiClient {
           headers: _headers(),
           body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 20));
+        .timeout(const Duration(seconds: 45));
     return _decode(res);
   }
 
@@ -54,14 +54,14 @@ class ApiClient {
           headers: _headers(),
           body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 45));
     return _decode(res);
   }
 
   Future<Map<String, dynamic>> delete(String path) async {
     final res = await http
         .delete(Uri.parse('$_cleanBase$path'), headers: _headers())
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 45));
     return _decode(res);
   }
 

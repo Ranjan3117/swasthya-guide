@@ -17,6 +17,9 @@ export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('sg_admin_token'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [serverHealth, setServerHealth] = useState<{ status: string; geminiConfigured: boolean } | null>(null);
+  const [checkingHealth, setCheckingHealth] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
@@ -36,6 +39,27 @@ export function App() {
   const [note, setNote] = useState('');
 
   const api = useMemo(() => new AdminApiClient(apiUrl, token), [apiUrl, token]);
+
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      setCheckingHealth(true);
+      try {
+        const res = await fetch(`${apiUrl.replace(/\/+$/, '')}/api/health`);
+        if (!res.ok) throw new Error('offline');
+        const data = (await res.json()) as { status: string; geminiConfigured: boolean };
+        if (active) setServerHealth(data);
+      } catch {
+        if (active) setServerHealth(null);
+      } finally {
+        if (active) setCheckingHealth(false);
+      }
+    };
+    check();
+    return () => {
+      active = false;
+    };
+  }, [apiUrl]);
 
   const loadAll = useCallback(async () => {
     if (!token) return;
@@ -66,11 +90,12 @@ export function App() {
     e.preventDefault();
     setError('');
     try {
-      localStorage.setItem('sg_admin_api', apiUrl);
-      const client = new AdminApiClient(apiUrl);
+      const cleanUrl = apiUrl.trim().replace(/\/+$/, '');
+      localStorage.setItem('sg_admin_api', cleanUrl);
+      const client = new AdminApiClient(cleanUrl);
       const res = await client.request<{ token: string; user: { role: string } }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password, deviceId: 'admin-web-console' }),
+        body: JSON.stringify({ email: email.trim(), password: password.trim(), deviceId: 'admin-web-console' }),
       });
       if (res.user.role !== 'admin') {
         throw new Error('This account does not have owner/admin privileges.');
@@ -148,27 +173,73 @@ export function App() {
     return (
       <div className="login-wrap">
         <form className="card login-card" onSubmit={handleLogin}>
-          <div className="brand" style={{ marginBottom: 18 }}>
+          <div className="brand" style={{ marginBottom: 14 }}>
             <div className="brand-dot">S</div>
             <div>
               <div>SwasthyaGuide Admin</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--muted)', fontWeight: 500 }}>
-                Owner Control Console • Phase 1
+                Owner Control Console • Live
               </div>
             </div>
           </div>
 
+          <div style={{ marginBottom: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <span className={`badge ${serverHealth ? 'badge-ok' : checkingHealth ? 'badge-warn' : 'badge-err'}`}>
+              {serverHealth ? '● API Online' : checkingHealth ? '● Checking API...' : '● API Unreachable'}
+            </span>
+            {serverHealth && (
+              <span className={`badge ${serverHealth.geminiConfigured ? 'badge-ok' : 'badge-warn'}`}>
+                {serverHealth.geminiConfigured ? 'Gemini AI Ready' : 'Gemini Key Not Set'}
+              </span>
+            )}
+          </div>
+
           <div className="field">
-            <label>Backend API URL</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label>Backend API URL</label>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                onClick={() => {
+                  setApiUrl(DEFAULT_API_URL);
+                  localStorage.setItem('sg_admin_api', DEFAULT_API_URL);
+                }}
+              >
+                Reset URL
+              </button>
+            </div>
             <input value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} required />
           </div>
           <div className="field">
             <label>Owner Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input
+              type="email"
+              placeholder="ADMIN_EMAIL set in Render"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
           </div>
           <div className="field">
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label>Password</label>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              placeholder="ADMIN_PASSWORD set in Render"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
           </div>
 
           {error && <p className="error-text">{error}</p>}
@@ -246,6 +317,27 @@ export function App() {
               <div className="kpi"><div className="kpi-label">AI Calls Today</div><div className="kpi-val">{overview.aiCallsToday}</div></div>
               <div className="kpi"><div className="kpi-label">Health Logs</div><div className="kpi-val">{overview.totalHealthLogs}</div></div>
             </div>
+            {overview.gemini && (
+              <div className="card" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                    Google Gemini AI Status:{' '}
+                    <span className={`badge ${overview.gemini.configured && !overview.gemini.lastError ? 'badge-ok' : 'badge-warn'}`}>
+                      {overview.gemini.configured
+                        ? overview.gemini.lastError
+                          ? 'Configured (Check Error)'
+                          : 'Connected & Ready'
+                        : 'API Key Missing'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                    Model: <span className="mono">{overview.gemini.model}</span>
+                    {!overview.gemini.configured && ' — Add GEMINI_API_KEY in Render → swasthya-guide-api-ziog → Environment to enable live AI answers.'}
+                    {overview.gemini.lastError && ` — Last error: ${overview.gemini.lastError}`}
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="card">
               <h3 style={{ marginTop: 0 }}>Manual Payment → Key Unlock Workflow (v1)</h3>
               <ol style={{ color: 'var(--muted)', lineHeight: 1.8 }}>
