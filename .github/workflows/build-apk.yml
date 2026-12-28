@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   backend-and-admin:
     runs-on: ubuntu-latest
@@ -59,11 +62,53 @@ jobs:
       - name: Run widget tests
         run: flutter test
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Read app version from pubspec.yaml
+        id: app_ver
+        run: |
+          RAW_VER=$(grep '^version:' pubspec.yaml | head -n1 | awk '{print $2}')
+          CLEAN_VER=$(echo "$RAW_VER" | cut -d'+' -f1)
+          echo "raw=$RAW_VER" >> "$GITHUB_OUTPUT"
+          echo "clean=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "apk_name=SwasthyaGuide-v${CLEAN_VER}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK artifact
+      - name: Build release APK
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/${{ steps.app_ver.outputs.apk_name }}"
+
+      - name: Upload versioned APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: swasthya-guide-release-apk
-          path: mobile_app/build/app/outputs/flutter-apk/app-release.apk
+          name: SwasthyaGuide-v${{ steps.app_ver.outputs.clean }}-apk
+          path: mobile_app/build/app/outputs/flutter-apk/${{ steps.app_ver.outputs.apk_name }}
+
+      - name: Publish direct APK download to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.app_ver.outputs.clean }}"
+          APK_PATH="build/app/outputs/flutter-apk/${{ steps.app_ver.outputs.apk_name }}"
+          cat > /tmp/release_notes.md <<'EOF'
+          Direct downloadable Android APK for **SwasthyaGuide**.
+
+          Tap the **`.apk` file** under **Assets** below to download and install directly on your phone (no zip file!).
+
+          ### Included in this release
+          - **Fuzzy Brand & Generic Medicine Search** (auto-corrects typos like `paracetmol` -> `Paracetamol`, brands like `Dolo 650`, `Pan 40`, `Glycomet`, `Telma 40`, plus OpenFDA labels)
+          - **Personal Medical History Vault** (PRE / PRESENT / POST — Add, Edit, Delete synced to Neon PostgreSQL)
+          - **Health Tracker** (Add, Edit, Delete + trend sparkline) & **Reminders** (Add, Toggle, Edit, Delete)
+          - **Customized AI Dietitian** (BMI, calories, macro donut chart, 7-slot meal chart)
+          - **Habit Risk Predictor & Precautions** (animated wellness gauge + 6 risk bars)
+          - **Visual Infographics, Pre -> Present -> Post Timeline & Emergency SOS Hub (108/112/14416)**
+          - **Pre-connected to live HTTPS backend + Gemini 3.5 Flash-Lite + Neon PostgreSQL**
+          EOF
+          sed -i 's/^          //' /tmp/release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --target "${{ github.sha }}" \
+              --title "SwasthyaGuide $TAG (Direct Android APK)" \
+              --notes-file /tmp/release_notes.md \
+              --latest
+          fi
