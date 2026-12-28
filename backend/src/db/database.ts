@@ -34,11 +34,15 @@ function createInitialDb(): DatabaseSchema {
   };
 
   return {
-    version: 1,
+    version: 2,
     users: [owner],
     trialDevices: [],
     licenseKeys: [],
     healthLogs: [],
+    medicalHistory: [],
+    habits: [],
+    dietPlans: [],
+    reminders: [],
     aiUsage: [],
     auditLogs: [
       {
@@ -55,9 +59,9 @@ function createInitialDb(): DatabaseSchema {
       maintenanceMode: false,
       announcementEnabled: true,
       announcement: {
-        en: 'SwasthyaGuide is live in English, Hindi, and Gujarati. Educational reference only — emergencies: call 108 / 112.',
-        hi: 'स्वास्थ्यगाइड अब अंग्रेज़ी, हिन्दी और गुजराती में उपलब्ध है। आपातकाल में 108 / 112 पर कॉल करें।',
-        gu: 'સ્વાસ્થ્યગાઈડ હવે અંગ્રેજી, હિન્દી અને ગુજરાતીમાં ઉપલબ્ધ છે. કટોકટીમાં 108 / 112 પર કૉલ કરો.',
+        en: 'SwasthyaGuide v3.0 AI Health Mentor is live! Try fuzzy Medicine Search, Medical Vault, AI Dietitian & Habit Risk Mapper.',
+        hi: 'स्वास्थ्यगाइड v3.0 AI हेल्थ मेंटर अब लाइव है! दवा खोज, मेडिकल वॉल्ट, डाइटीशियन और आदत जोखिम मैपर आज़माएं।',
+        gu: 'સ્વાસ્થ્યગાઈડ v3.0 AI હેલ્થ મેન્ટર હવે લાઈવ છે! દવા શોધ, મેડિકલ વૉલ્ટ, ડાયેટિશિયન અને હેબિટ રિસ્ક મેપર અજમાવો.',
       },
       trialDays: config.trialDays,
       trialDailyAiLimit: config.trialDailyAiLimit,
@@ -66,6 +70,23 @@ function createInitialDb(): DatabaseSchema {
       minAppVersion: '1.0.0',
       supportContact: 'support@swasthyaguide.local',
     },
+  };
+}
+
+function normalizeSchema(parsed: Partial<DatabaseSchema>): DatabaseSchema {
+  return {
+    version: Math.max(2, parsed.version ?? 1),
+    users: Array.isArray(parsed.users) ? parsed.users : [],
+    trialDevices: Array.isArray(parsed.trialDevices) ? parsed.trialDevices : [],
+    licenseKeys: Array.isArray(parsed.licenseKeys) ? parsed.licenseKeys : [],
+    healthLogs: Array.isArray(parsed.healthLogs) ? parsed.healthLogs : [],
+    medicalHistory: Array.isArray(parsed.medicalHistory) ? parsed.medicalHistory : [],
+    habits: Array.isArray(parsed.habits) ? parsed.habits : [],
+    dietPlans: Array.isArray(parsed.dietPlans) ? parsed.dietPlans : [],
+    reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
+    aiUsage: Array.isArray(parsed.aiUsage) ? parsed.aiUsage : [],
+    auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+    settings: parsed.settings ?? createInitialDb().settings,
   };
 }
 
@@ -96,7 +117,7 @@ class SwasthyaDatabase {
     }
     if (fs.existsSync(this.filePath)) {
       const raw = fs.readFileSync(this.filePath, 'utf8');
-      const parsed = JSON.parse(raw) as DatabaseSchema;
+      const parsed = normalizeSchema(JSON.parse(raw) as Partial<DatabaseSchema>);
       this.ensureAdminExists(parsed, true);
       return parsed;
     }
@@ -131,13 +152,13 @@ class SwasthyaDatabase {
         );
       `);
 
-      const existing = await this.pool.query<{ data: DatabaseSchema }>(
+      const existing = await this.pool.query<{ data: Partial<DatabaseSchema> }>(
         'SELECT data FROM swasthya_state WHERE id = $1',
         ['main'],
       );
 
       if (existing.rows.length > 0 && existing.rows[0].data) {
-        this.state = existing.rows[0].data;
+        this.state = normalizeSchema(existing.rows[0].data);
         this.ensureAdminExists(this.state, false);
         await this.writePostgresNow(this.state);
       } else {

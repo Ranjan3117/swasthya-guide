@@ -58,6 +58,17 @@ class ApiClient {
     return _decode(res);
   }
 
+  Future<Map<String, dynamic>> putJson(String path, Map<String, dynamic> body) async {
+    final res = await http
+        .put(
+          Uri.parse('$_cleanBase$path'),
+          headers: _headers(),
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 45));
+    return _decode(res);
+  }
+
   Future<Map<String, dynamic>> delete(String path) async {
     final res = await http
         .delete(Uri.parse('$_cleanBase$path'), headers: _headers())

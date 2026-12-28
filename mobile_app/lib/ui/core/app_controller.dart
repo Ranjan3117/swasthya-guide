@@ -278,6 +278,50 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<bool> updateLog({
+    required String id,
+    required String value,
+    String note = '',
+  }) async {
+    if (isOfflinePreview || user == null) {
+      logs = logs
+          .map((l) => l.id == id
+              ? HealthLogItem(id: l.id, type: l.type, value: value, unit: l.unit, note: note, recordedAt: l.recordedAt)
+              : l)
+          .toList();
+      notifyListeners();
+      return true;
+    }
+    try {
+      final res = await api.patch('/api/tracker/logs/$id', {
+        'value': value,
+        'numericValue': double.tryParse(value),
+        'note': note,
+      });
+      final updated = HealthLogItem.fromJson(res['log'] as Map<String, dynamic>);
+      logs = logs.map((l) => l.id == id ? updated : l).toList();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      errorMessage = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> deleteLog(String id) async {
+    if (isOfflinePreview || user == null) {
+      logs = logs.where((l) => l.id != id).toList();
+      notifyListeners();
+      return;
+    }
+    try {
+      await api.delete('/api/tracker/logs/$id');
+      logs = logs.where((l) => l.id != id).toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> askAi({required String question, required String mode}) async {
     final cleanQ = question.trim();
     if (cleanQ.isEmpty) return;

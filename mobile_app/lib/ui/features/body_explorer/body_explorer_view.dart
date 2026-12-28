@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/health_models.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/app_controller.dart';
+import '../../core/infographics.dart';
 import '../../core/theme.dart';
 import '../research/research_lookup_sheet.dart';
 import 'anatomical_body_map.dart';
@@ -100,7 +101,14 @@ class _BodyExplorerViewState extends State<BodyExplorerView> {
               ),
               const SizedBox(height: 12),
               Text(topic.summarySimple, style: const TextStyle(fontSize: 15, height: 1.45)),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              JourneyTimelineCard(
+                title: 'Pre → Present → Post Mentor Plan',
+                preText: topic.prevention.isNotEmpty ? topic.prevention.join(' • ') : 'Early screening & healthy daily habits.',
+                presentText: topic.homeCare.isNotEmpty ? topic.homeCare.join(' • ') : 'Monitor symptoms & follow safe care.',
+                postText: topic.whenToSeeDoctor,
+              ),
+              const SizedBox(height: 12),
               _section(l10n.symptomsLabel, topic.symptoms, Icons.sick_rounded, SwasthyaTheme.warmAmber),
               _section(l10n.causesLabel, topic.causes, Icons.biotech_rounded, Colors.indigo),
               _section(l10n.preventionLabel, topic.prevention, Icons.shield_rounded, SwasthyaTheme.primaryTeal),

@@ -2,13 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/app_controller.dart';
 import '../../core/health_rings.dart';
+import '../../core/infographics.dart';
 import '../../core/shared_widgets.dart';
 import '../../core/theme.dart';
-import '../ai_companion/ai_companion_view.dart';
 import '../body_explorer/body_explorer_view.dart';
 import '../license/access_view.dart';
+import '../medicine/medicine_search_view.dart';
+import '../mentor/mentor_hub_view.dart';
 import '../research/research_lookup_sheet.dart';
-import '../tracker/tracker_view.dart';
+import '../vault/medical_vault_view.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.controller});
@@ -21,6 +23,27 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  int _mentorSubTab = 0;
+
+  void _openMentor(int subTab) {
+    setState(() {
+      _mentorSubTab = subTab;
+      _index = 2;
+    });
+  }
+
+  void _openAccessSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (_) => SizedBox(
+        height: 560,
+        child: AccessView(controller: widget.controller),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,20 +51,39 @@ class _HomeShellState extends State<HomeShell> {
     final ctrl = widget.controller;
 
     final pages = [
-      _HomeDashboard(controller: ctrl, onNavigate: (i) => setState(() => _index = i)),
+      _HomeDashboard(
+        controller: ctrl,
+        onNavigate: (i) => setState(() => _index = i),
+        onOpenMentor: _openMentor,
+        onOpenAccess: _openAccessSheet,
+      ),
       BodyExplorerView(controller: ctrl),
-      AiCompanionView(controller: ctrl),
-      TrackerView(controller: ctrl),
-      AccessView(controller: ctrl),
+      MentorHubView(key: ValueKey('mentor_$_mentorSubTab'), controller: ctrl, initialTab: _mentorSubTab),
+      MedicineSearchView(
+        controller: ctrl,
+        onAskMentor: (prompt) {
+          _openMentor(0);
+          ctrl.askAi(question: prompt, mode: 'deep');
+        },
+      ),
+      MedicalVaultView(controller: ctrl),
     ];
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.appTitle, style: const TextStyle(fontWeight: FontWeight.w800)),
         actions: [
+          IconButton(
+            tooltip: 'Emergency SOS',
+            icon: const Icon(Icons.emergency_rounded, color: SwasthyaTheme.emergencyRed),
+            onPressed: () => showEmergencySosSheet(context),
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(child: EntitlementChip(controller: ctrl)),
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: _openAccessSheet,
+              child: Center(child: EntitlementChip(controller: ctrl)),
+            ),
           ),
         ],
       ),
@@ -55,9 +97,9 @@ class _HomeShellState extends State<HomeShell> {
         destinations: [
           NavigationDestination(icon: const Icon(Icons.home_rounded), label: l10n.navHome),
           NavigationDestination(icon: const Icon(Icons.accessibility_new_rounded), label: l10n.navExplore),
-          NavigationDestination(icon: const Icon(Icons.auto_awesome_rounded), label: l10n.navAi),
-          NavigationDestination(icon: const Icon(Icons.monitor_heart_rounded), label: l10n.navTrack),
-          NavigationDestination(icon: const Icon(Icons.vpn_key_rounded), label: l10n.navAccess),
+          const NavigationDestination(icon: Icon(Icons.auto_awesome_rounded), label: 'Mentor'),
+          const NavigationDestination(icon: Icon(Icons.medication_rounded), label: 'Medicine'),
+          const NavigationDestination(icon: Icon(Icons.folder_shared_rounded), label: 'Vault'),
         ],
       ),
     );
@@ -65,10 +107,17 @@ class _HomeShellState extends State<HomeShell> {
 }
 
 class _HomeDashboard extends StatelessWidget {
-  const _HomeDashboard({required this.controller, required this.onNavigate});
+  const _HomeDashboard({
+    required this.controller,
+    required this.onNavigate,
+    required this.onOpenMentor,
+    required this.onOpenAccess,
+  });
 
   final AppController controller;
   final ValueChanged<int> onNavigate;
+  final ValueChanged<int> onOpenMentor;
+  final VoidCallback onOpenAccess;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +138,7 @@ class _HomeDashboard extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [SwasthyaTheme.deepEmerald, SwasthyaTheme.primaryTeal, SwasthyaTheme.accentCyan],
+              colors: [SwasthyaTheme.deepEmerald, SwasthyaTheme.primaryTeal, Color(0xFF0284C7)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -101,7 +150,7 @@ class _HomeDashboard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Namaste', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const Text('SwasthyaGuide v3.0 • Mentor', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
                   LanguageSwitcherPill(controller: controller),
                 ],
               ),
@@ -111,26 +160,27 @@ class _HomeDashboard extends StatelessWidget {
                 style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   FilledButton.icon(
-                    onPressed: () => onNavigate(2),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: SwasthyaTheme.deepEmerald,
-                    ),
-                    icon: const Icon(Icons.auto_awesome_rounded),
-                    label: Text(l10n.navAi),
+                    onPressed: () => onOpenMentor(0),
+                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: SwasthyaTheme.deepEmerald),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                    label: const Text('AI Mentor'),
                   ),
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
-                    onPressed: () => showResearchLookupSheet(context, controller),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Colors.white54),
-                    ),
-                    icon: const Icon(Icons.science_rounded, size: 18),
-                    label: const Text('Research'),
+                    onPressed: () => onOpenMentor(2),
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
+                    icon: const Icon(Icons.restaurant_rounded, size: 18),
+                    label: const Text('Dietitian'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => onOpenMentor(1),
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
+                    icon: const Icon(Icons.analytics_rounded, size: 18),
+                    label: const Text('Habit Risk'),
                   ),
                 ],
               ),
@@ -144,7 +194,7 @@ class _HomeDashboard extends StatelessWidget {
               child: AnimatedHealthRing(
                 label: l10n.navTrack,
                 valueText: '${controller.logs.length}',
-                progress: (controller.logs.length / 5).clamp(0.12, 1.0),
+                progress: (controller.logs.length / 5).clamp(0.15, 1.0),
                 color: SwasthyaTheme.primaryTeal,
                 icon: Icons.monitor_heart_rounded,
               ),
@@ -177,26 +227,59 @@ class _HomeDashboard extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        const JourneyTimelineCard(
+          title: 'Your Complete Pre • Present • Post Health Mentor',
+          preText: 'Map habits to spot Diabetes, BP, Dental, Eye & Stress risks early + build custom preventive diet charts.',
+          presentText: 'Fuzzy brand medicine search (typos auto-fix!), symptom triage, PubMed/OpenFDA research & AI guidance.',
+          postText: 'Personal medical vault (Add/Edit/Delete), reminders, vitals sparklines & copyable doctor visit reports.',
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.medication_rounded, color: SwasthyaTheme.primaryTeal),
+                  title: const Text('Medicine Search', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  subtitle: const Text('Brands & auto-fix', style: TextStyle(fontSize: 11.5)),
+                  onTap: () => onNavigate(3),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.science_rounded, color: Color(0xFF0284C7)),
+                  title: const Text('Research', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  subtitle: const Text('PubMed & FDA', style: TextStyle(fontSize: 11.5)),
+                  onTap: () => showResearchLookupSheet(context, controller),
+                ),
+              ),
+            ),
+          ],
+        ),
         if (controller.announcement.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Card(
             child: ListTile(
               leading: const Icon(Icons.campaign_rounded, color: SwasthyaTheme.primaryTeal),
-              title: Text(controller.announcement, style: const TextStyle(fontSize: 13)),
+              title: Text(controller.announcement, style: const TextStyle(fontSize: 12.5)),
             ),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         const EmergencyStrip(),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.45,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.5,
           ),
           itemCount: quickDomains.length,
           itemBuilder: (_, idx) {
@@ -215,7 +298,7 @@ class _HomeDashboard extends StatelessWidget {
                         backgroundColor: item.$3.withValues(alpha: 0.14),
                         child: Icon(item.$2, color: item.$3),
                       ),
-                      Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                      Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
                     ],
                   ),
                 ),

@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swasthya_guide/main.dart';
 
 void main() {
-  testWidgets('SwasthyaGuide boots and switches to offline preview', (tester) async {
+  testWidgets('SwasthyaGuide v3.0 boots into 5-tab Mentor Shell with Infographics', (tester) async {
     SharedPreferences.setMockInitialValues({});
 
     await tester.pumpWidget(const SwasthyaGuideApp());
@@ -19,8 +19,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Body Map'), findsWidgets);
-    expect(find.text('AI Guide'), findsWidgets);
-    expect(find.text('Research'), findsOneWidget);
+    expect(find.text('Mentor'), findsOneWidget);
+    expect(find.text('Medicine'), findsOneWidget);
+    expect(find.text('Vault'), findsOneWidget);
 
     await tester.tap(find.text('Body Map').last);
     await tester.pump(const Duration(milliseconds: 400));

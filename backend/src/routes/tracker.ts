@@ -53,6 +53,22 @@ trackerRouter.post('/logs', (req: AuthenticatedRequest, res) => {
   res.status(201).json({ log: record });
 });
 
+trackerRouter.patch('/logs/:id', (req: AuthenticatedRequest, res) => {
+  const parsed = createLogSchema.partial().safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid health log update' });
+    return;
+  }
+  const log = db.data.healthLogs.find((l) => l.id === req.params.id && l.userId === req.user!.id);
+  if (!log) {
+    res.status(404).json({ error: 'Health log not found' });
+    return;
+  }
+  Object.assign(log, parsed.data);
+  db.save();
+  res.json({ log });
+});
+
 trackerRouter.delete('/logs/:id', (req: AuthenticatedRequest, res) => {
   const idx = db.data.healthLogs.findIndex((l) => l.id === req.params.id && l.userId === req.user!.id);
   if (idx === -1) {

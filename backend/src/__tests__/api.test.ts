@@ -224,3 +224,132 @@ test('multilingual encyclopedia, tracker CRUD, and emergency triage work end-to-
   });
   assert.equal(del.status, 200);
 });
+
+test('phase 3: fuzzy medicine brand+typo search, medical vault CRUD, dietitian, habits, reminders, and doctor summary', async () => {
+  // Typo autocorrect: "paracetmol" -> Paracetamol
+  const fuzzyTypo = await api('/api/research/medicines?q=paracetmol');
+  assert.equal(fuzzyTypo.status, 200);
+  assert.equal(fuzzyTypo.body.matches[0].id, 'paracetamol');
+  assert.ok(fuzzyTypo.body.autoCorrectedTo);
+
+  // Brand name search: "dolo" -> Paracetamol (Dolo 650)
+  const fuzzyBrand = await api('/api/research/medicines?q=dolo');
+  assert.equal(fuzzyBrand.status, 200);
+  assert.equal(fuzzyBrand.body.matches[0].id, 'paracetamol');
+
+  // Auth user
+  const login = await api('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'asha@example.com', password: 'password123', deviceId: 'device-abc-1' }),
+  });
+  const token = login.body.token as string;
+  const auth = { Authorization: `Bearer ${token}` };
+
+  // Medical History CRUD (Add -> Edit -> List -> Delete)
+  const added = await api('/api/mentor/history', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({
+      title: 'Borderline Sugar',
+      category: 'condition',
+      phase: 'pre',
+      status: 'monitoring',
+      doctorName: 'Dr. Mehta',
+      medicines: 'Lifestyle',
+      notes: 'HbA1c 5.9%',
+    }),
+  });
+  assert.equal(added.status, 201);
+  const hid = added.body.item.id as string;
+
+  const edited = await api(`/api/mentor/history/${hid}`, {
+    method: 'PATCH',
+    headers: auth,
+    body: JSON.stringify({ phase: 'present', notes: 'Updated HbA1c 5.7%' }),
+  });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.item.phase, 'present');
+
+  // Habits Risk Engine
+  const habitRes = await api('/api/mentor/habits', {
+    method: 'PUT',
+    headers: auth,
+    body: JSON.stringify({
+      sleepHours: 5.5,
+      exerciseMinutesPerWeek: 30,
+      waterGlassesPerDay: 4,
+      sugarIntake: 'high',
+      saltIntake: 'high',
+      screenHoursPerDay: 9,
+      stressLevel: 'high',
+      brushingPerDay: 1,
+      smoking: true,
+      alcohol: 'occasional',
+      sunExposure: 'moderate',
+    }),
+  });
+  assert.equal(habitRes.status, 200);
+  assert.equal(habitRes.body.analysis.risks.length, 6);
+  assert.ok(habitRes.body.analysis.risks[0].score >= 60);
+
+  // Dietitian Plan Generator + Edit + Delete
+  const dietRes = await api('/api/mentor/diet-plans', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({
+      goal: 'blood_sugar',
+      preference: 'jain',
+      age: 34,
+      sex: 'female',
+      weightKg: 68,
+      heightCm: 160,
+      activityLevel: 'light',
+      allergies: 'peanuts',
+    }),
+  });
+  assert.equal(dietRes.status, 201);
+  assert.equal(dietRes.body.plan.meals.length, 7);
+  assert.ok(dietRes.body.plan.dailyCalories >= 1200);
+
+  const dietId = dietRes.body.plan.id as string;
+  const dietEdit = await api(`/api/mentor/diet-plans/${dietId}`, {
+    method: 'PATCH',
+    headers: auth,
+    body: JSON.stringify({ title: 'My Jain Sugar Plan' }),
+  });
+  assert.equal(dietEdit.status, 200);
+  assert.equal(dietEdit.body.plan.title, 'My Jain Sugar Plan');
+
+  // Reminder CRUD
+  const rem = await api('/api/mentor/reminders', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ title: 'Walk 20 min after dinner', category: 'exercise', time: '20:30' }),
+  });
+  assert.equal(rem.status, 201);
+
+  // Doctor Summary
+  const summary = await api('/api/mentor/doctor-summary', { headers: auth });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.body.counts.present, 1);
+
+  // Tracker Edit test
+  const logAdd = await api('/api/tracker/logs', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ type: 'weight', value: '68', unit: 'kg' }),
+  });
+  const logPatch = await api(`/api/tracker/logs/${logAdd.body.log.id}`, {
+    method: 'PATCH',
+    headers: auth,
+    body: JSON.stringify({ value: '67.5', note: 'Morning weight' }),
+  });
+  assert.equal(logPatch.status, 200);
+  assert.equal(logPatch.body.log.value, '67.5');
+
+  // Clean up
+  assert.equal((await api(`/api/mentor/history/${hid}`, { method: 'DELETE', headers: auth })).status, 200);
+  assert.equal((await api(`/api/mentor/diet-plans/${dietId}`, { method: 'DELETE', headers: auth })).status, 200);
+  assert.equal((await api(`/api/mentor/reminders/${rem.body.reminder.id}`, { method: 'DELETE', headers: auth })).status, 200);
+  assert.equal((await api(`/api/tracker/logs/${logAdd.body.log.id}`, { method: 'DELETE', headers: auth })).status, 200);
+});

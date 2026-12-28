@@ -10,6 +10,7 @@ import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { encyclopediaRouter } from './routes/encyclopedia.js';
 import { licenseRouter } from './routes/license.js';
+import { mentorRouter } from './routes/mentor.js';
 import { researchRouter } from './routes/research.js';
 import { trackerRouter } from './routes/tracker.js';
 
@@ -45,7 +46,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'swasthya-guide-backend',
-      version: '2.3.0',
+      version: '3.0.0',
       geminiConfigured: Boolean(config.geminiApiKey),
       geminiModel: config.geminiModel,
       storage: storage.mode,
@@ -81,6 +82,7 @@ export function createApp() {
   app.use('/api/encyclopedia', encyclopediaRouter);
   app.use('/api/research', researchRouter);
   app.use('/api/tracker', trackerRouter);
+  app.use('/api/mentor', mentorRouter);
   app.use('/api/ai', aiRouter);
   app.use('/api/admin', adminRouter);
 
@@ -100,7 +102,7 @@ async function startServer() {
   const app = createApp();
   const server = app.listen(config.port, '0.0.0.0', () => {
     const storage = db.getStorageStatus();
-    console.log(`SwasthyaGuide API v2.3.0 listening on http://0.0.0.0:${config.port}`);
+    console.log(`SwasthyaGuide API v3.0.0 listening on http://0.0.0.0:${config.port}`);
     console.log(`[DB] Storage mode: ${storage.mode}`);
     console.log(`[Gemini] Active default model: ${config.geminiModel}`);
     if (config.usingDefaultJwtSecret) {

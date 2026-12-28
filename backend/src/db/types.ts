@@ -124,12 +124,92 @@ export interface AppSettings {
   supportContact: string;
 }
 
+export type ConditionPhase = 'pre' | 'present' | 'post';
+
+export interface MedicalHistoryRecord {
+  id: string;
+  userId: string;
+  title: string;
+  category: 'condition' | 'allergy' | 'surgery' | 'lab_report' | 'family_history' | 'vaccination' | 'prescription';
+  phase: ConditionPhase;
+  status: 'active' | 'monitoring' | 'resolved';
+  date: string;
+  doctorName: string;
+  medicines: string;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface HabitProfileRecord {
+  userId: string;
+  sleepHours: number;
+  exerciseMinutesPerWeek: number;
+  waterGlassesPerDay: number;
+  sugarIntake: 'low' | 'moderate' | 'high';
+  saltIntake: 'low' | 'moderate' | 'high';
+  screenHoursPerDay: number;
+  stressLevel: 'low' | 'moderate' | 'high';
+  brushingPerDay: number;
+  smoking: boolean;
+  alcohol: 'none' | 'occasional' | 'frequent';
+  sunExposure: 'low' | 'moderate' | 'high';
+  updatedAt: string;
+}
+
+export interface DietMealSlot {
+  slot: string;
+  time: string;
+  suggestion: string;
+  benefit: string;
+}
+
+export interface DietPlanRecord {
+  id: string;
+  userId: string;
+  title: string;
+  goal: 'weight_loss' | 'blood_sugar' | 'heart_bp' | 'recovery' | 'weight_gain' | 'wellness';
+  preference: 'veg' | 'eggitarian' | 'non_veg' | 'vegan' | 'jain';
+  age: number;
+  sex: 'male' | 'female' | 'other';
+  weightKg: number;
+  heightCm: number;
+  activityLevel: 'sedentary' | 'light' | 'moderate' | 'active';
+  conditions: string[];
+  allergies: string;
+  bmi: number;
+  dailyCalories: number;
+  macros: { proteinG: number; carbsG: number; fatsG: number; fiberG: number; waterLiters: number };
+  meals: DietMealSlot[];
+  enjoyFoods: string[];
+  limitFoods: string[];
+  aiEnhanced: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReminderRecord {
+  id: string;
+  userId: string;
+  title: string;
+  category: 'medication' | 'checkup' | 'hydration' | 'exercise' | 'diet';
+  time: string; // e.g. "08:00"
+  frequency: 'daily' | 'weekly' | 'as_needed';
+  enabled: boolean;
+  note: string;
+  updatedAt: string;
+}
+
 export interface DatabaseSchema {
   version: number;
   users: UserRecord[];
   trialDevices: TrialDeviceRecord[];
   licenseKeys: LicenseKeyRecord[];
   healthLogs: HealthLogRecord[];
+  medicalHistory: MedicalHistoryRecord[];
+  habits: HabitProfileRecord[];
+  dietPlans: DietPlanRecord[];
+  reminders: ReminderRecord[];
   aiUsage: AiUsageRecord[];
   auditLogs: AuditLogRecord[];
   settings: AppSettings;

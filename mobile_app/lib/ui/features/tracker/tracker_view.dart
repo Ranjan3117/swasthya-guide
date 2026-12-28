@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../domain/models/health_models.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/app_controller.dart';
 import '../../core/health_rings.dart';
@@ -9,11 +10,11 @@ class TrackerView extends StatelessWidget {
 
   final AppController controller;
 
-  void _showAddModal(BuildContext context) {
+  void _showAddOrEditModal(BuildContext context, [HealthLogItem? existing]) {
     final l10n = AppLocalizations.of(context)!;
-    final valueCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-    var selectedType = 'blood_sugar';
+    final valueCtrl = TextEditingController(text: existing?.value ?? '');
+    final noteCtrl = TextEditingController(text: existing?.note ?? '');
+    var selectedType = existing?.type ?? 'blood_sugar';
 
     const typeMeta = {
       'blood_pressure': ('Blood Pressure', 'mmHg'),
@@ -36,22 +37,24 @@ class TrackerView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l10n.addLog, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(existing == null ? l10n.addLog : 'Edit Health Log', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: selectedType,
-                items: typeMeta.entries
-                    .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value.$1)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setModalState(() => selectedType = v);
-                },
-              ),
-              const SizedBox(height: 12),
+              if (existing == null) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: selectedType,
+                  items: typeMeta.entries
+                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value.$1)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => selectedType = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 controller: valueCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Value (${typeMeta[selectedType]!.$2})',
+                  labelText: 'Value (${typeMeta[selectedType]?.$2 ?? existing?.unit ?? ''})',
                   hintText: selectedType == 'blood_pressure' ? '120/80' : '105',
                 ),
               ),
@@ -62,14 +65,23 @@ class TrackerView extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: SwasthyaTheme.primaryTeal),
                 onPressed: () async {
                   if (valueCtrl.text.trim().isEmpty) return;
-                  await controller.addLog(
-                    type: selectedType,
-                    value: valueCtrl.text.trim(),
-                    unit: typeMeta[selectedType]!.$2,
-                    note: noteCtrl.text.trim(),
-                  );
+                  if (existing == null) {
+                    await controller.addLog(
+                      type: selectedType,
+                      value: valueCtrl.text.trim(),
+                      unit: typeMeta[selectedType]?.$2 ?? '',
+                      note: noteCtrl.text.trim(),
+                    );
+                  } else {
+                    await controller.updateLog(
+                      id: existing.id,
+                      value: valueCtrl.text.trim(),
+                      note: noteCtrl.text.trim(),
+                    );
+                  }
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
                 child: Text(l10n.save),
@@ -99,7 +111,7 @@ class TrackerView extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(l10n.addLog, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
-                  const Text('Track BP, blood sugar, heart rate, temperature, symptoms, and medicines.', textAlign: TextAlign.center),
+                  const Text('Track BP, blood sugar, heart rate, temperature, symptoms, and medicines (Add / Edit / Delete).', textAlign: TextAlign.center),
                 ],
               ),
             ),
@@ -141,9 +153,12 @@ class TrackerView extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         subtitle: Text('${log.type.replaceAll('_', ' ').toUpperCase()}${log.note.isNotEmpty ? ' • ${log.note}' : ''}'),
-                        trailing: Text(
-                          log.recordedAt.length >= 10 ? log.recordedAt.substring(0, 10) : '',
-                          style: const TextStyle(fontSize: 11),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(icon: const Icon(Icons.edit_rounded, size: 18), onPressed: () => _showAddOrEditModal(context, log)),
+                            IconButton(icon: const Icon(Icons.delete_outline_rounded, size: 18, color: SwasthyaTheme.emergencyRed), onPressed: () => controller.deleteLog(log.id)),
+                          ],
                         ),
                       ),
                     ),
@@ -156,7 +171,7 @@ class TrackerView extends StatelessWidget {
           right: 18,
           bottom: 18,
           child: FloatingActionButton.extended(
-            onPressed: () => _showAddModal(context),
+            onPressed: () => _showAddOrEditModal(context),
             backgroundColor: SwasthyaTheme.primaryTeal,
             foregroundColor: Colors.white,
             icon: const Icon(Icons.add_rounded),
