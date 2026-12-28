@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/app_controller.dart';
+import '../../core/health_rings.dart';
 import '../../core/theme.dart';
 
 class TrackerView extends StatelessWidget {
@@ -104,28 +105,50 @@ class TrackerView extends StatelessWidget {
             ),
           )
         else
-          ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-            itemCount: logs.length,
-            itemBuilder: (_, idx) {
-              final log = logs[idx];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0x1F0D9488),
-                    child: Icon(Icons.favorite_outline_rounded, color: SwasthyaTheme.primaryTeal),
+          Builder(
+            builder: (_) {
+              final numericLogs = logs
+                  .map((l) => (l, double.tryParse(l.value)))
+                  .where((pair) => pair.$2 != null)
+                  .toList()
+                  .reversed
+                  .toList();
+              final sparkValues = numericLogs.map((p) => p.$2!).toList();
+              final sparkTitle = numericLogs.isNotEmpty
+                  ? numericLogs.last.$1.type.replaceAll('_', ' ').toUpperCase()
+                  : '';
+              final sparkUnit = numericLogs.isNotEmpty ? numericLogs.last.$1.unit : '';
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                children: [
+                  if (sparkValues.isNotEmpty)
+                    TrendSparklineCard(
+                      title: 'Latest Trend • $sparkTitle',
+                      values: sparkValues,
+                      unit: sparkUnit,
+                    ),
+                  ...logs.map(
+                    (log) => Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0x1F0D9488),
+                          child: Icon(Icons.favorite_outline_rounded, color: SwasthyaTheme.primaryTeal),
+                        ),
+                        title: Text(
+                          '${log.value} ${log.unit}'.trim(),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Text('${log.type.replaceAll('_', ' ').toUpperCase()}${log.note.isNotEmpty ? ' • ${log.note}' : ''}'),
+                        trailing: Text(
+                          log.recordedAt.length >= 10 ? log.recordedAt.substring(0, 10) : '',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ),
                   ),
-                  title: Text(
-                    '${log.value} ${log.unit}'.trim(),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  subtitle: Text('${log.type.replaceAll('_', ' ').toUpperCase()}${log.note.isNotEmpty ? ' • ${log.note}' : ''}'),
-                  trailing: Text(
-                    log.recordedAt.length >= 10 ? log.recordedAt.substring(0, 10) : '',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
+                ],
               );
             },
           ),

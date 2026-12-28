@@ -3,6 +3,8 @@ import '../../../domain/models/health_models.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/app_controller.dart';
 import '../../core/theme.dart';
+import '../research/research_lookup_sheet.dart';
+import 'anatomical_body_map.dart';
 
 class BodyExplorerView extends StatefulWidget {
   const BodyExplorerView({super.key, required this.controller});
@@ -15,6 +17,7 @@ class BodyExplorerView extends StatefulWidget {
 
 class _BodyExplorerViewState extends State<BodyExplorerView> {
   String _selectedDomain = 'all';
+  String? _selectedRegion;
   final _searchCtrl = TextEditingController();
 
   @override
@@ -23,10 +26,18 @@ class _BodyExplorerViewState extends State<BodyExplorerView> {
     super.dispose();
   }
 
-  void _applyFilter({String? domain, String? query}) {
+  void _applyFilter({String? domain, String? region, bool clearRegion = false, String? query}) {
     final nextDomain = domain ?? _selectedDomain;
-    setState(() => _selectedDomain = nextDomain);
-    widget.controller.loadTopics(domain: nextDomain, query: query ?? _searchCtrl.text);
+    final nextRegion = clearRegion ? null : (region ?? _selectedRegion);
+    setState(() {
+      _selectedDomain = nextDomain;
+      _selectedRegion = nextRegion;
+    });
+    widget.controller.loadTopics(
+      domain: nextDomain,
+      region: nextRegion,
+      query: query ?? _searchCtrl.text,
+    );
   }
 
   Color _domainColor(String domain) {
@@ -35,6 +46,7 @@ class _BodyExplorerViewState extends State<BodyExplorerView> {
       'eye' => const Color(0xFF7C3AED),
       'cardiology' => const Color(0xFFDC2626),
       'dermatology' => const Color(0xFFD97706),
+      'mental_health' => const Color(0xFF8B5CF6),
       'first_aid' => const Color(0xFFEA580C),
       _ => SwasthyaTheme.primaryTeal,
     };
@@ -46,6 +58,7 @@ class _BodyExplorerViewState extends State<BodyExplorerView> {
       'eye' => Icons.visibility_rounded,
       'cardiology' => Icons.favorite_rounded,
       'dermatology' => Icons.spa_rounded,
+      'mental_health' => Icons.self_improvement_rounded,
       'first_aid' => Icons.medical_services_rounded,
       _ => Icons.local_hospital_rounded,
     };
@@ -183,28 +196,53 @@ class _BodyExplorerViewState extends State<BodyExplorerView> {
       ('dental', l10n.domainDental, Icons.mood_rounded),
       ('eye', l10n.domainEye, Icons.visibility_rounded),
       ('dermatology', l10n.domainDermatology, Icons.spa_rounded),
+      ('mental_health', widget.controller.localeCode == 'hi' ? 'मन' : widget.controller.localeCode == 'gu' ? 'મન' : 'Mind', Icons.self_improvement_rounded),
       ('first_aid', l10n.domainFirstAid, Icons.medical_services_rounded),
     ];
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        TextField(
-          controller: _searchCtrl,
-          onChanged: (q) => _applyFilter(query: q),
-          decoration: InputDecoration(
-            hintText: l10n.searchHint,
-            prefixIcon: const Icon(Icons.search_rounded),
-            suffixIcon: _searchCtrl.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear_rounded),
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      _applyFilter(query: '');
-                    },
-                  )
-                : null,
-          ),
+        AnatomicalBodyMap(
+          selectedRegion: _selectedRegion,
+          localeCode: widget.controller.localeCode,
+          onSelectRegion: (regionId, domain) {
+            if (regionId == null) {
+              _applyFilter(domain: 'all', clearRegion: true);
+            } else {
+              _applyFilter(domain: domain ?? 'all', region: regionId);
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (q) => _applyFilter(query: q),
+                decoration: InputDecoration(
+                  hintText: l10n.searchHint,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _searchCtrl.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            _applyFilter(query: '');
+                          },
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'PubMed / OpenFDA',
+              onPressed: () => showResearchLookupSheet(context, widget.controller),
+              icon: const Icon(Icons.science_rounded),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
         SizedBox(
@@ -218,7 +256,7 @@ class _BodyExplorerViewState extends State<BodyExplorerView> {
               final selected = _selectedDomain == d.$1;
               return ChoiceChip(
                 selected: selected,
-                onSelected: (_) => _applyFilter(domain: d.$1),
+                onSelected: (_) => _applyFilter(domain: d.$1, clearRegion: true),
                 avatar: Icon(d.$3, size: 16),
                 label: Text(d.$2),
               );

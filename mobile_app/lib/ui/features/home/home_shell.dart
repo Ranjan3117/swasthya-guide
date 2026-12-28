@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/app_controller.dart';
+import '../../core/health_rings.dart';
 import '../../core/shared_widgets.dart';
 import '../../core/theme.dart';
 import '../ai_companion/ai_companion_view.dart';
 import '../body_explorer/body_explorer_view.dart';
 import '../license/access_view.dart';
+import '../research/research_lookup_sheet.dart';
 import '../tracker/tracker_view.dart';
 
 class HomeShell extends StatefulWidget {
@@ -109,17 +111,71 @@ class _HomeDashboard extends StatelessWidget {
                 style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: () => onNavigate(2),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: SwasthyaTheme.deepEmerald,
-                ),
-                icon: const Icon(Icons.auto_awesome_rounded),
-                label: Text(l10n.navAi),
+              Row(
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => onNavigate(2),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: SwasthyaTheme.deepEmerald,
+                    ),
+                    icon: const Icon(Icons.auto_awesome_rounded),
+                    label: Text(l10n.navAi),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => showResearchLookupSheet(context, controller),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white54),
+                    ),
+                    icon: const Icon(Icons.science_rounded, size: 18),
+                    label: const Text('Research'),
+                  ),
+                ],
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: AnimatedHealthRing(
+                label: l10n.navTrack,
+                valueText: '${controller.logs.length}',
+                progress: (controller.logs.length / 5).clamp(0.12, 1.0),
+                color: SwasthyaTheme.primaryTeal,
+                icon: Icons.monitor_heart_rounded,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AnimatedHealthRing(
+                label: l10n.navExplore,
+                valueText: '${controller.topics.length}',
+                progress: (controller.topics.length / 12).clamp(0.25, 1.0),
+                color: const Color(0xFF7C3AED),
+                icon: Icons.accessibility_new_rounded,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AnimatedHealthRing(
+                label: l10n.navAi,
+                valueText: controller.entitlement.tier == 'owner'
+                    ? '∞'
+                    : '${controller.entitlement.aiUsedToday}/${controller.entitlement.aiDailyLimit}',
+                progress: controller.entitlement.tier == 'owner'
+                    ? 1.0
+                    : controller.entitlement.aiDailyLimit > 0
+                        ? 1 - (controller.entitlement.aiUsedToday / controller.entitlement.aiDailyLimit)
+                        : 0,
+                color: SwasthyaTheme.accentCyan,
+                icon: Icons.auto_awesome_rounded,
+              ),
+            ),
+          ],
         ),
         if (controller.announcement.isNotEmpty) ...[
           const SizedBox(height: 12),

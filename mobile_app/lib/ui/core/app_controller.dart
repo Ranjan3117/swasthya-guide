@@ -185,11 +185,14 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> loadTopics({String? domain, String? query}) async {
+  Future<void> loadTopics({String? domain, String? region, String? query}) async {
     try {
       final params = <String>['lang=$localeCode'];
       if (domain != null && domain.isNotEmpty && domain != 'all') {
         params.add('domain=$domain');
+      }
+      if (region != null && region.isNotEmpty) {
+        params.add('region=$region');
       }
       if (query != null && query.trim().isNotEmpty) {
         params.add('q=${Uri.encodeQueryComponent(query.trim())}');
@@ -204,11 +207,12 @@ class AppController extends ChangeNotifier {
       final fallback = getOfflineTopics(localeCode);
       topics = fallback.where((t) {
         final matchDomain = domain == null || domain == 'all' || t.domain == domain;
+        final matchRegion = region == null || region.isEmpty || t.bodyRegion == region;
         final matchQ = query == null ||
             query.trim().isEmpty ||
             t.title.toLowerCase().contains(query.toLowerCase()) ||
             t.summarySimple.toLowerCase().contains(query.toLowerCase());
-        return matchDomain && matchQ;
+        return matchDomain && matchRegion && matchQ;
       }).toList();
       notifyListeners();
     }

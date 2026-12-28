@@ -8,6 +8,7 @@ import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { encyclopediaRouter } from './routes/encyclopedia.js';
 import { licenseRouter } from './routes/license.js';
+import { researchRouter } from './routes/research.js';
 import { trackerRouter } from './routes/tracker.js';
 
 export function createApp() {
@@ -71,6 +72,7 @@ export function createApp() {
   app.use('/api/auth', authRateLimit, authRouter);
   app.use('/api/license', licenseRouter);
   app.use('/api/encyclopedia', encyclopediaRouter);
+  app.use('/api/research', researchRouter);
   app.use('/api/tracker', trackerRouter);
   app.use('/api/ai', aiRouter);
   app.use('/api/admin', adminRouter);

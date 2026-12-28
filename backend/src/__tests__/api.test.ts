@@ -163,13 +163,23 @@ test('admin RBAC blocks regular users and supports license key lifecycle', async
 test('multilingual encyclopedia, tracker CRUD, and emergency triage work end-to-end', async () => {
   const dentalHi = await api('/api/encyclopedia?lang=hi&domain=dental');
   assert.equal(dentalHi.status, 200);
-  assert.equal(dentalHi.body.count, 1);
-  assert.match(dentalHi.body.items[0].title, /दांतों/);
+  assert.equal(dentalHi.body.count, 2);
+  assert.match(dentalHi.body.items[0].title, /दांतों|मसूड़ों/);
 
   const eyeGu = await api('/api/encyclopedia?lang=gu&domain=eye');
   assert.equal(eyeGu.status, 200);
-  assert.equal(eyeGu.body.count, 1);
-  assert.match(eyeGu.body.items[0].title, /આંખ/);
+  assert.equal(eyeGu.body.count, 2);
+  assert.match(eyeGu.body.items[0].title, /આંખ|ડિજિટલ/);
+
+  const allEn = await api('/api/encyclopedia?lang=en');
+  assert.equal(allEn.status, 200);
+  assert.equal(allEn.body.count, 12);
+
+  const badPubmed = await api('/api/research/pubmed?q=a');
+  assert.equal(badPubmed.status, 400);
+
+  const badDrug = await api('/api/research/drug?name=x');
+  assert.equal(badDrug.status, 400);
 
   const login = await api('/api/auth/login', {
     method: 'POST',

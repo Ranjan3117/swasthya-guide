@@ -8,6 +8,8 @@ Base URL (local dev): `http://localhost:4000` (Android emulator: `http://10.0.2.
 - `GET /api/encyclopedia?lang=en|hi|gu&domain=...&region=...&q=...` — Filtered multilingual health encyclopedia
 - `GET /api/encyclopedia/regions` — Available body regions with entry counts
 - `GET /api/encyclopedia/:id?lang=en|hi|gu` — Full topic details & research highlights
+- `GET /api/research/pubmed?q=...&limit=5` — Live peer-reviewed research papers from NCBI PubMed (free, no key required)
+- `GET /api/research/drug?name=...` — Live medication indications, purpose & warnings from OpenFDA Drug Label API (free, no key required)
 
 ## Auth Endpoints
 - `POST /api/auth/register` — `{ name, email, password, deviceId, preferredLanguage }` (starts server-verified 7-day trial, anchored to `deviceId`)

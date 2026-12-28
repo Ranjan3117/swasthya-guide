@@ -1,14 +1,35 @@
-name: Build Android APK
+name: Build Android APK & CI
 
 on:
   push:
     branches: [main]
-    paths:
-      - 'mobile_app/**'
-      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 jobs:
+  backend-and-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build & test backend API
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Build Admin Panel
+        working-directory: admin-panel
+        run: |
+          npm ci
+          npm run build
+
   build-apk:
     runs-on: ubuntu-latest
     defaults:

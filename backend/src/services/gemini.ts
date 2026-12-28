@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 import { SEED_ENCYCLOPEDIA } from '../db/seed.js';
 import type { SupportedLanguage } from '../db/types.js';
+import { searchPubMed } from './medicalSources.js';
 import { runRedFlagTriage, type TriageResult } from './triage.js';
 
 export interface AiAnswerResult {
@@ -170,15 +171,24 @@ export async function askHealthAi(params: {
     }
 
     const matches = findRelevantEntries(question);
+    const localCitations = matches.flatMap((m) =>
+      m.researchHighlights.map((r) => ({ title: r.title, source: r.source, url: r.url })),
+    );
+    const pubmedCitations =
+      mode === 'deep'
+        ? (await searchPubMed(question, 3)).map((a) => ({
+            title: a.title,
+            source: `${a.journal} (${a.year}) • PMID ${a.pmid}`,
+            url: a.url,
+          }))
+        : [];
     return {
       answer: `${triage.isEmergency ? `⚠️ ${triage.message}\n\n` : ''}${text}`,
       mode,
       language,
       provider: 'gemini',
       triage,
-      citations: matches.flatMap((m) =>
-        m.researchHighlights.map((r) => ({ title: r.title, source: r.source, url: r.url })),
-      ),
+      citations: [...pubmedCitations, ...localCitations].slice(0, 5),
       disclaimer: DISCLAIMERS[language],
     };
   } catch {
