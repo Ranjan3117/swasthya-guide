@@ -23,7 +23,7 @@ void main() {
     expect(find.text('Research'), findsOneWidget);
 
     await tester.tap(find.text('Body Map').last);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Interactive Body Map'), findsOneWidget);
   });
 
