@@ -18,8 +18,13 @@ void main() {
     await tester.tap(offlineBtn);
     await tester.pumpAndSettle();
 
-    expect(find.text('Body Map'), findsOneWidget);
+    expect(find.text('Body Map'), findsWidgets);
     expect(find.text('AI Guide'), findsWidgets);
+    expect(find.text('Research'), findsOneWidget);
+
+    await tester.tap(find.text('Body Map').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Interactive Body Map'), findsOneWidget);
   });
 
   testWidgets('Switches localization dynamically between English, Hindi, and Gujarati', (tester) async {
