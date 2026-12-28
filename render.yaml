@@ -46,7 +46,7 @@ services:
     autoDeploy: true
     envVars:
       - key: VITE_API_URL
-        value: https://swasthya-guide-api.onrender.com
+        value: https://swasthya-guide-api-ziog.onrender.com
     routes:
       - type: rewrite
         source: /*

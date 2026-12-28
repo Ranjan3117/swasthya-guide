@@ -4,10 +4,16 @@ import type { AdminUser, AppSettings, AuditLog, LicenseKey, OverviewStats } from
 
 type Tab = 'overview' | 'keys' | 'users' | 'settings' | 'audit';
 
-const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'https://swasthya-guide-api-ziog.onrender.com';
 
 export function App() {
-  const [apiUrl, setApiUrl] = useState(() => localStorage.getItem('sg_admin_api') ?? DEFAULT_API_URL);
+  const [apiUrl, setApiUrl] = useState(() => {
+    const saved = localStorage.getItem('sg_admin_api');
+    if (!saved || saved.includes('localhost:4000') || saved === 'https://swasthya-guide-api.onrender.com') {
+      return DEFAULT_API_URL;
+    }
+    return saved;
+  });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('sg_admin_token'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

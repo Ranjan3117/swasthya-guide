@@ -11,7 +11,9 @@ class AppController extends ChangeNotifier {
   static const _kLocale = 'sg_locale';
   static const _kDeviceId = 'sg_device_id';
 
-  final ApiClient api = ApiClient(baseUrl: 'http://10.0.2.2:4000');
+  static const String defaultProductionApiUrl = 'https://swasthya-guide-api-ziog.onrender.com';
+
+  final ApiClient api = ApiClient(baseUrl: defaultProductionApiUrl);
 
   bool initialized = false;
   bool isOfflinePreview = false;
@@ -20,7 +22,7 @@ class AppController extends ChangeNotifier {
 
   String localeCode = 'en';
   String deviceId = 'android-local-device';
-  String serverUrl = 'http://10.0.2.2:4000';
+  String serverUrl = defaultProductionApiUrl;
 
   AppUser? user;
   Entitlement entitlement = Entitlement.offlinePreview;
@@ -34,7 +36,13 @@ class AppController extends ChangeNotifier {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     localeCode = prefs.getString(_kLocale) ?? 'en';
-    serverUrl = prefs.getString(_kServerUrl) ?? (kIsWeb ? 'http://localhost:4000' : 'http://10.0.2.2:4000');
+    final savedUrl = prefs.getString(_kServerUrl)?.trim();
+    if (savedUrl == null || savedUrl.isEmpty || savedUrl == 'http://10.0.2.2:4000') {
+      serverUrl = defaultProductionApiUrl;
+      await prefs.setString(_kServerUrl, serverUrl);
+    } else {
+      serverUrl = savedUrl;
+    }
     deviceId = prefs.getString(_kDeviceId) ?? _generateDeviceId();
     await prefs.setString(_kDeviceId, deviceId);
 
