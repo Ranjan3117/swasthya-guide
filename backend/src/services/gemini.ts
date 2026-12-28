@@ -111,11 +111,12 @@ function buildFallbackAnswer(query: string, mode: 'simple' | 'deep', language: S
 }
 
 let lastGeminiError: string | null = null;
+let lastWorkingModel: string | null = null;
 
 export function getGeminiStatus() {
   return {
     configured: Boolean(config.geminiApiKey),
-    model: config.geminiModel,
+    model: lastWorkingModel ?? config.geminiModel,
     lastError: lastGeminiError,
   };
 }
@@ -149,10 +150,20 @@ export async function askHealthAi(params: {
     .filter(Boolean)
     .join('\n');
 
-  const modelsToTry = Array.from(new Set([config.geminiModel, 'gemini-2.0-flash']));
+  const modelsToTry = Array.from(
+    new Set([
+      ...(mode === 'deep' ? ['gemini-3.8-flash', config.geminiModel] : [config.geminiModel]),
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-3.8-flash',
+    ]),
+  );
 
   try {
     let text = '';
+    const errors: string[] = [];
+
     for (const model of modelsToTry) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const response = await fetch(endpoint, {
@@ -165,17 +176,27 @@ export async function askHealthAi(params: {
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: question }] }],
           generationConfig: {
-            temperature: mode === 'simple' ? 0.3 : 0.2,
-            maxOutputTokens: mode === 'simple' ? 700 : 1400,
+            maxOutputTokens: mode === 'simple' ? 900 : 1800,
           },
         }),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(25000),
       });
 
       if (!response.ok) {
-        lastGeminiError = `HTTP ${response.status} on model ${model}`;
-        console.warn(`[Gemini] ${lastGeminiError}`);
-        if (response.status === 404) continue;
+        let reason = '';
+        try {
+          const errJson = (await response.json()) as { error?: { message?: string } };
+          reason = errJson.error?.message ? ` (${errJson.error.message.slice(0, 120)})` : '';
+        } catch {
+          // ignore body parse failure
+        }
+        const msg = `HTTP ${response.status} on ${model}${reason}`;
+        errors.push(msg);
+        console.warn(`[Gemini] ${msg}`);
+        if (response.status === 404 || response.status === 429 || response.status === 503) {
+          continue;
+        }
+        lastGeminiError = msg;
         return buildFallbackAnswer(question, mode, language, triage);
       }
 
@@ -184,13 +205,15 @@ export async function askHealthAi(params: {
       };
       text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? '';
       if (text) {
+        lastWorkingModel = model;
         lastGeminiError = null;
         break;
       }
+      errors.push(`Empty response on ${model}`);
     }
 
     if (!text) {
-      lastGeminiError = lastGeminiError ?? 'Empty response from Gemini API';
+      lastGeminiError = errors[errors.length - 1] ?? 'Empty response from Gemini API';
       return buildFallbackAnswer(question, mode, language, triage);
     }
 

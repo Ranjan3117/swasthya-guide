@@ -9,6 +9,21 @@ const rawAdminEmail = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
 const rawAdminPassword = (process.env.ADMIN_PASSWORD ?? '').trim();
 const rawGeminiKey = (process.env.GEMINI_API_KEY ?? '').trim();
 const rawGeminiModel = (process.env.GEMINI_MODEL ?? '').trim();
+const rawDatabaseUrl = (process.env.DATABASE_URL ?? '').trim();
+
+const DEPRECATED_MODELS = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-001',
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+]);
+
+const resolvedGeminiModel =
+  rawGeminiModel && !DEPRECATED_MODELS.has(rawGeminiModel)
+    ? rawGeminiModel
+    : 'gemini-3.5-flash-lite';
 
 const defaultDevSecret =
   rawJwt.length >= 16
@@ -24,6 +39,7 @@ export const config = {
     .filter(Boolean),
   jwtSecret: defaultDevSecret,
   usingDefaultJwtSecret: rawJwt.length < 16,
+  databaseUrl: rawDatabaseUrl,
   dataFilePath: path.resolve(process.env.DATA_FILE_PATH ?? './data/swasthya_db.json'),
   trialDays: Math.max(1, Number(process.env.TRIAL_DAYS ?? 7)),
   trialDailyAiLimit: Math.max(1, Number(process.env.TRIAL_DAILY_AI_LIMIT ?? 10)),
@@ -33,5 +49,6 @@ export const config = {
   adminPasswordExplicit: rawAdminPassword.length > 0,
   adminName: (process.env.ADMIN_NAME ?? '').trim() || 'SwasthyaGuide Owner',
   geminiApiKey: rawGeminiKey,
-  geminiModel: rawGeminiModel || 'gemini-2.5-flash',
+  geminiModel: resolvedGeminiModel,
+  geminiRequestedModel: rawGeminiModel || resolvedGeminiModel,
 } as const;

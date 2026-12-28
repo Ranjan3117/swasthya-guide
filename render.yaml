@@ -22,7 +22,9 @@ services:
       - key: PRO_DAILY_AI_LIMIT
         value: "200"
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
+      - key: DATABASE_URL
+        sync: false
       - key: DATA_FILE_PATH
         value: ./data/swasthya_db.json
       - key: CORS_ORIGINS

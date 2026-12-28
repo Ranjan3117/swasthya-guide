@@ -14,6 +14,11 @@ export interface OverviewStats {
     model: string;
     lastError: string | null;
   };
+  storage?: {
+    mode: 'postgres' | 'local_json';
+    connected: boolean;
+    lastError: string | null;
+  };
 }
 
 export interface Entitlement {

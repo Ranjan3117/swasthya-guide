@@ -76,6 +76,7 @@ adminRouter.get('/overview', (_req, res) => {
     aiCallsToday,
     totalHealthLogs: db.data.healthLogs.length,
     gemini: getGeminiStatus(),
+    storage: db.getStorageStatus(),
   });
 });
 

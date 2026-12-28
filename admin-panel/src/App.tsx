@@ -338,6 +338,28 @@ export function App() {
                 </div>
               </div>
             )}
+            {overview.storage && (
+              <div className="card" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                    Database Storage:{' '}
+                    <span className={`badge ${overview.storage.mode === 'postgres' && overview.storage.connected ? 'badge-ok' : 'badge-warn'}`}>
+                      {overview.storage.mode === 'postgres'
+                        ? overview.storage.connected
+                          ? 'PostgreSQL Persistent ✓'
+                          : 'PostgreSQL Error'
+                        : 'Local JSON (Temporary on Render Free)'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                    {overview.storage.mode === 'postgres' && overview.storage.connected
+                      ? 'Customer accounts, 7-day trials, health logs, and paid license keys are permanently saved.'
+                      : 'Add DATABASE_URL from Neon (free forever Postgres) in Render → Environment so data never resets on restart.'}
+                    {overview.storage.lastError && ` — Last error: ${overview.storage.lastError}`}
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="card">
               <h3 style={{ marginTop: 0 }}>Manual Payment → Key Unlock Workflow (v1)</h3>
               <ol style={{ color: 'var(--muted)', lineHeight: 1.8 }}>

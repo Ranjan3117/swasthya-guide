@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Pool } from 'pg';
 import { config } from '../config.js';
 import { generateId, hashPassword } from '../services/crypto.js';
 import type { DatabaseSchema, EntitlementInfo, UserRecord } from './types.js';
@@ -46,7 +47,7 @@ function createInitialDb(): DatabaseSchema {
         actorEmail: owner.email,
         action: 'SYSTEM_BOOTSTRAP',
         target: owner.email,
-        details: 'Initialized Phase 1 database and owner admin account',
+        details: 'Initialized database and owner admin account',
         createdAt: now.toISOString(),
       },
     ],
@@ -54,9 +55,9 @@ function createInitialDb(): DatabaseSchema {
       maintenanceMode: false,
       announcementEnabled: true,
       announcement: {
-        en: 'SwasthyaGuide Phase 1 is live in English, Hindi, and Gujarati. Educational reference only — emergencies: call 108 / 112.',
-        hi: 'स्वास्थ्यगाइड फेज 1 अब अंग्रेज़ी, हिन्दी और गुजराती में उपलब्ध है। आपातकाल में 108 / 112 पर कॉल करें।',
-        gu: 'સ્વાસ્થ્યગાઈડ ફેઝ 1 હવે અંગ્રેજી, હિન્દી અને ગુજરાતીમાં ઉપલબ્ધ છે. કટોકટીમાં 108 / 112 પર કૉલ કરો.',
+        en: 'SwasthyaGuide is live in English, Hindi, and Gujarati. Educational reference only — emergencies: call 108 / 112.',
+        hi: 'स्वास्थ्यगाइड अब अंग्रेज़ी, हिन्दी और गुजराती में उपलब्ध है। आपातकाल में 108 / 112 पर कॉल करें।',
+        gu: 'સ્વાસ્થ્યગાઈડ હવે અંગ્રેજી, હિન્દી અને ગુજરાતીમાં ઉપલબ્ધ છે. કટોકટીમાં 108 / 112 પર કૉલ કરો.',
       },
       trialDays: config.trialDays,
       trialDailyAiLimit: config.trialDailyAiLimit,
@@ -68,16 +69,27 @@ function createInitialDb(): DatabaseSchema {
   };
 }
 
-class JsonDatabase {
+export interface StorageStatus {
+  mode: 'postgres' | 'local_json';
+  connected: boolean;
+  lastError: string | null;
+}
+
+class SwasthyaDatabase {
   private state: DatabaseSchema;
   private filePath: string;
+  private pool: Pool | null = null;
+  private saveChain: Promise<void> = Promise.resolve();
+  private storageMode: 'postgres' | 'local_json' = 'local_json';
+  private pgConnected = false;
+  private lastStorageError: string | null = null;
 
   constructor(filePath: string) {
     this.filePath = filePath;
-    this.state = this.loadOrCreate();
+    this.state = this.loadLocalOrCreate();
   }
 
-  private loadOrCreate(): DatabaseSchema {
+  private loadLocalOrCreate(): DatabaseSchema {
     const dir = path.dirname(this.filePath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -85,15 +97,79 @@ class JsonDatabase {
     if (fs.existsSync(this.filePath)) {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(raw) as DatabaseSchema;
-      this.ensureAdminExists(parsed);
+      this.ensureAdminExists(parsed, true);
       return parsed;
     }
     const fresh = createInitialDb();
-    this.writeAtomic(fresh);
+    this.writeLocalAtomic(fresh);
     return fresh;
   }
 
-  private ensureAdminExists(db: DatabaseSchema): void {
+  public async init(): Promise<void> {
+    if (!config.databaseUrl) {
+      this.storageMode = 'local_json';
+      this.pgConnected = false;
+      this.lastStorageError = null;
+      return;
+    }
+
+    const isLocalHost = /localhost|127\.0\.0\.1/i.test(config.databaseUrl);
+    try {
+      this.pool = new Pool({
+        connectionString: config.databaseUrl,
+        ssl: isLocalHost ? false : { rejectUnauthorized: false },
+        max: 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 15000,
+      });
+
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS swasthya_state (
+          id TEXT PRIMARY KEY,
+          data JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+
+      const existing = await this.pool.query<{ data: DatabaseSchema }>(
+        'SELECT data FROM swasthya_state WHERE id = $1',
+        ['main'],
+      );
+
+      if (existing.rows.length > 0 && existing.rows[0].data) {
+        this.state = existing.rows[0].data;
+        this.ensureAdminExists(this.state, false);
+        await this.writePostgresNow(this.state);
+      } else {
+        this.ensureAdminExists(this.state, false);
+        await this.writePostgresNow(this.state);
+      }
+
+      this.storageMode = 'postgres';
+      this.pgConnected = true;
+      this.lastStorageError = null;
+      console.log('[DB] Connected to persistent PostgreSQL storage (free cloud safe).');
+    } catch (err) {
+      this.storageMode = 'local_json';
+      this.pgConnected = false;
+      this.lastStorageError = err instanceof Error ? err.message : 'Failed to connect to PostgreSQL';
+      console.error('[DB] PostgreSQL connection failed; falling back to local JSON:', this.lastStorageError);
+      if (this.pool) {
+        await this.pool.end().catch(() => {});
+        this.pool = null;
+      }
+    }
+  }
+
+  public getStorageStatus(): StorageStatus {
+    return {
+      mode: this.storageMode,
+      connected: this.storageMode === 'postgres' ? this.pgConnected : true,
+      lastError: this.lastStorageError,
+    };
+  }
+
+  private ensureAdminExists(db: DatabaseSchema, writeLocalIfChanged: boolean): void {
     const existing = db.users.find((u) => u.email.toLowerCase() === config.adminEmail);
     if (!existing) {
       const now = new Date();
@@ -114,7 +190,7 @@ class JsonDatabase {
         redeemedKeyCode: 'OWNER-FULL-ACCESS',
         lastActiveAt: now.toISOString(),
       });
-      this.writeAtomic(db);
+      if (writeLocalIfChanged) this.writeLocalAtomic(db);
       return;
     }
 
@@ -135,12 +211,12 @@ class JsonDatabase {
       existing.passwordHash = hashPassword(config.adminPassword);
       changed = true;
     }
-    if (changed) {
-      this.writeAtomic(db);
+    if (changed && writeLocalIfChanged) {
+      this.writeLocalAtomic(db);
     }
   }
 
-  private writeAtomic(data: DatabaseSchema): void {
+  private writeLocalAtomic(data: DatabaseSchema): void {
     const dir = path.dirname(this.filePath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -150,17 +226,57 @@ class JsonDatabase {
     fs.renameSync(tempPath, this.filePath);
   }
 
+  private async writePostgresNow(data: DatabaseSchema): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO swasthya_state (id, data, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW();`,
+      ['main', JSON.stringify(data)],
+    );
+  }
+
   public get data(): DatabaseSchema {
     return this.state;
   }
 
   public save(): void {
-    this.writeAtomic(this.state);
+    if (this.storageMode === 'postgres' && this.pool) {
+      const snapshot = structuredClone(this.state);
+      this.saveChain = this.saveChain
+        .then(() => this.writePostgresNow(snapshot))
+        .then(() => {
+          this.pgConnected = true;
+          this.lastStorageError = null;
+        })
+        .catch((err) => {
+          this.lastStorageError = err instanceof Error ? err.message : 'PostgreSQL write failed';
+          console.error('[DB] PostgreSQL write failed:', this.lastStorageError);
+        });
+      return;
+    }
+    this.writeLocalAtomic(this.state);
+  }
+
+  public async flush(): Promise<void> {
+    await this.saveChain;
+  }
+
+  public async close(): Promise<void> {
+    await this.flush();
+    if (this.pool) {
+      await this.pool.end().catch(() => {});
+      this.pool = null;
+    }
   }
 
   public resetForPath(newPath: string): void {
+    this.storageMode = 'local_json';
+    this.pool = null;
+    this.pgConnected = false;
+    this.lastStorageError = null;
     this.filePath = newPath;
-    this.state = this.loadOrCreate();
+    this.state = this.loadLocalOrCreate();
   }
 
   public logAudit(actorUserId: string, actorEmail: string, action: string, target: string, details: string): void {
@@ -276,7 +392,7 @@ class JsonDatabase {
   }
 }
 
-export const db = new JsonDatabase(config.dataFilePath);
+export const db = new SwasthyaDatabase(config.dataFilePath);
 
 export function sanitizeUser(user: UserRecord) {
   return {

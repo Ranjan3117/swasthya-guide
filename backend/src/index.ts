@@ -41,11 +41,14 @@ export function createApp() {
   app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/health', (_req, res) => {
+    const storage = db.getStorageStatus();
     res.json({
       status: 'ok',
       service: 'swasthya-guide-backend',
-      version: '2.2.0',
+      version: '2.3.0',
       geminiConfigured: Boolean(config.geminiApiKey),
+      geminiModel: config.geminiModel,
+      storage: storage.mode,
       supportedLanguages: ['en', 'hi', 'gu'],
       timestamp: new Date().toISOString(),
     });
@@ -92,10 +95,14 @@ export function createApp() {
 const isEntrypoint =
   Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
-if (isEntrypoint) {
+async function startServer() {
+  await db.init();
   const app = createApp();
-  app.listen(config.port, '0.0.0.0', () => {
-    console.log(`SwasthyaGuide API listening on http://0.0.0.0:${config.port}`);
+  const server = app.listen(config.port, '0.0.0.0', () => {
+    const storage = db.getStorageStatus();
+    console.log(`SwasthyaGuide API v2.3.0 listening on http://0.0.0.0:${config.port}`);
+    console.log(`[DB] Storage mode: ${storage.mode}`);
+    console.log(`[Gemini] Active default model: ${config.geminiModel}`);
     if (config.usingDefaultJwtSecret) {
       console.warn('[SECURITY] Using default dev JWT_SECRET. Set a strong JWT_SECRET in .env before production.');
     }
@@ -103,4 +110,16 @@ if (isEntrypoint) {
       console.info('[INFO] GEMINI_API_KEY not set — AI route runs in grounded local reference preview mode.');
     }
   });
+
+  const shutdown = async () => {
+    console.log('[Server] Flushing database writes and shutting down...');
+    await db.close();
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
+}
+
+if (isEntrypoint) {
+  void startServer();
 }
