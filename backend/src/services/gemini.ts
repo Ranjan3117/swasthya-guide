@@ -1,0 +1,187 @@
+import { config } from '../config.js';
+import { SEED_ENCYCLOPEDIA } from '../db/seed.js';
+import type { SupportedLanguage } from '../db/types.js';
+import { runRedFlagTriage, type TriageResult } from './triage.js';
+
+export interface AiAnswerResult {
+  answer: string;
+  mode: 'simple' | 'deep';
+  language: SupportedLanguage;
+  provider: 'gemini' | 'local_grounded_fallback';
+  triage: TriageResult;
+  citations: { title: string; source: string; url: string }[];
+  disclaimer: string;
+}
+
+const DISCLAIMERS: Record<SupportedLanguage, string> = {
+  en: 'Educational health guidance only — not a medical diagnosis or prescription. Consult a licensed doctor, dentist, or eye specialist for personal care.',
+  hi: 'यह केवल शैक्षिक स्वास्थ्य मार्गदर्शन है — चिकित्सा निदान या पर्चे का विकल्प नहीं। व्यक्तिगत उपचार के लिए योग्य डॉक्टर से मिलें।',
+  gu: 'આ ફક્ત શૈક્ષણિક આરોગ્ય માર્ગદર્શન છે — તબીબી નિદાન કે પ્રિસ્ક્રિપ્શનનો વિકલ્પ નથી. યોગ્ય સારવાર માટે ડૉક્ટરની સલાહ લો.',
+};
+
+const LANGUAGE_NAME: Record<SupportedLanguage, string> = {
+  en: 'English',
+  hi: 'Hindi (हिन्दी)',
+  gu: 'Gujarati (ગુજરાતી)',
+};
+
+function findRelevantEntries(query: string) {
+  const tokens = query
+    .toLowerCase()
+    .split(/[^a-z0-9\u0900-\u097f\u0a80-\u0aff]+/)
+    .filter((t) => t.length >= 3);
+
+  return SEED_ENCYCLOPEDIA.map((entry) => {
+    const haystack = [
+      entry.title.en,
+      entry.title.hi,
+      entry.title.gu,
+      entry.domain,
+      entry.bodyRegion,
+      entry.summarySimple.en,
+      entry.symptoms.en.join(' '),
+      entry.symptoms.hi.join(' '),
+      entry.symptoms.gu.join(' '),
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    const score = tokens.reduce((acc, tok) => (haystack.includes(tok) ? acc + 1 : acc), 0);
+    return { entry, score };
+  })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 2)
+    .map((item) => item.entry);
+}
+
+function buildFallbackAnswer(query: string, mode: 'simple' | 'deep', language: SupportedLanguage, triage: TriageResult): AiAnswerResult {
+  const matches = findRelevantEntries(query);
+  const citations = matches.flatMap((m) =>
+    m.researchHighlights.map((r) => ({ title: r.title, source: r.source, url: r.url })),
+  );
+
+  if (matches.length > 0) {
+    const top = matches[0];
+    const parts =
+      mode === 'simple'
+        ? [
+            `**${top.title[language]}**`,
+            top.summarySimple[language],
+            `\n• **${language === 'en' ? 'Common symptoms' : language === 'hi' ? 'मुख्य लक्षण' : 'મુખ્ય લક્ષણો'}:** ${top.symptoms[language].join(', ')}`,
+            `• **${language === 'en' ? 'Prevention' : language === 'hi' ? 'बचाव' : 'બચાવ'}:** ${top.prevention[language].join('; ')}`,
+            `• **${language === 'en' ? 'Safe home care' : language === 'hi' ? 'सुरक्षित घरेलू देखभाल' : 'સુરક્ષિત ઘરગથ્થુ સંભાળ'}:** ${top.homeCare[language].join('; ')}`,
+            `• **${language === 'en' ? 'When to see a doctor' : language === 'hi' ? 'डॉक्टर को कब दिखाएं' : 'ડૉક્ટરને ક્યારે બતાવવું'}:** ${top.whenToSeeDoctor[language]}`,
+          ]
+        : [
+            `**${top.title[language]} — ${language === 'en' ? 'Deep Clinical & Research Summary' : language === 'hi' ? 'गहन नैदानिक एवं शोध सारांश' : 'ઊંડો તબીબી અને સંશોધન સારાંશ'}**`,
+            `\n${top.clinicalOverview[language]}`,
+            `\n**${language === 'en' ? 'Etiology & Risk Factors' : language === 'hi' ? 'कारण और जोखिम कारक' : 'કારણો અને જોખમ પરિબળો'}:**\n- ${top.causes[language].join('\n- ')}`,
+            `\n**${language === 'en' ? 'Medication Classes / Reference' : language === 'hi' ? 'संबंधित दवा श्रेणियां' : 'સંબંધિત દવાઓ'}:**\n- ${top.relatedMedicines[language].join('\n- ')}`,
+            `\n**${language === 'en' ? 'Red Flags' : language === 'hi' ? 'चेतावनी संकेत' : 'ચેતવણીના સંકેતો'}:** ${top.whenToSeeDoctor[language]}`,
+          ];
+
+    return {
+      answer: `${triage.isEmergency ? `⚠️ ${triage.message}\n\n` : ''}${parts.join('\n')}`,
+      mode,
+      language,
+      provider: 'local_grounded_fallback',
+      triage,
+      citations,
+      disclaimer: DISCLAIMERS[language],
+    };
+  }
+
+  const generic: Record<SupportedLanguage, string> = {
+    en: `SwasthyaGuide received your question: "${query}". Add your free Google GEMINI_API_KEY in backend/.env to unlock full live AI answers across all medical, dental, and eye domains. Right now, try searching Diabetes, Blood Pressure, Tooth Decay, Pink Eye, Ringworm, or Heat Stroke in the grounded library.`,
+    hi: `स्वास्थ्यगाइड को आपका प्रश्न मिला: "${query}"। सभी चिकित्सा, दंत और नेत्र विषयों के लाइव AI उत्तर पाने के लिए backend/.env में अपना मुफ्त Google GEMINI_API_KEY जोड़ें। अभी आप लाइब्रेरी में मधुमेह, रक्तचाप, कैविटी, आंख आना, दाद या लू के बारे में देख सकते हैं।`,
+    gu: `સ્વાસ્થ્યગાઈડને તમારો પ્રશ્ન મળ્યો: "${query}". તમામ તબીબી, દાંત અને આંખના લાઈવ AI જવાબો માટે backend/.env માં તમારી ફ્રી Google GEMINI_API_KEY ઉમેરો. હાલમાં તમે લાઇબ્રેરીમાં ડાયાબિટીસ, બ્લડ પ્રેશર, કેવિટી, આંખ આવવી, દાદર કે લૂ વિશે વાંચી શકો છો.`,
+  };
+
+  return {
+    answer: `${triage.isEmergency ? `⚠️ ${triage.message}\n\n` : ''}${generic[language]}`,
+    mode,
+    language,
+    provider: 'local_grounded_fallback',
+    triage,
+    citations: [],
+    disclaimer: DISCLAIMERS[language],
+  };
+}
+
+export async function askHealthAi(params: {
+  question: string;
+  mode: 'simple' | 'deep';
+  language: SupportedLanguage;
+  domain?: string;
+}): Promise<AiAnswerResult> {
+  const { question, mode, language, domain } = params;
+  const triage = runRedFlagTriage(question, language);
+
+  if (!config.geminiApiKey) {
+    return buildFallbackAnswer(question, mode, language, triage);
+  }
+
+  const depthInstruction =
+    mode === 'simple'
+      ? 'Explain in very simple, reassuring, plain everyday words with short bullet points and clear action steps so someone with no medical background can understand immediately.'
+      : 'Provide a structured, deep clinical and research-informed explanation covering pathophysiology, differential considerations, evidence-based prevention, medication classes (never prescribe exact personal doses), and questions to ask a doctor.';
+
+  const systemPrompt = [
+    'You are SwasthyaGuide, a responsible multilingual medical education companion covering general medicine, dental care, ophthalmology (eye), dermatology, cardiology, pediatrics, mental wellness, and first aid.',
+    `ALWAYS respond strictly in ${LANGUAGE_NAME[language]}.`,
+    depthInstruction,
+    'SAFETY RULES: Never diagnose definitively, never prescribe personal drug dosages, flag urgent/emergency red flags clearly (India emergency numbers: 108 / 112; Tele-MANAS: 14416), and warn against unsafe remedies (like unprescribed steroid eye drops or mixed steroid antifungal creams).',
+    triage.isEmergency ? `IMPORTANT: Red-flag signals were detected (${triage.matchedSignals.join(', ')}). Put an urgent emergency notice FIRST.` : '',
+    domain ? `Focus domain context: ${domain}.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': config.geminiApiKey,
+      },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: question }] }],
+        generationConfig: {
+          temperature: mode === 'simple' ? 0.3 : 0.2,
+          maxOutputTokens: mode === 'simple' ? 700 : 1400,
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      return buildFallbackAnswer(question, mode, language, triage);
+    }
+
+    const json = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+    if (!text) {
+      return buildFallbackAnswer(question, mode, language, triage);
+    }
+
+    const matches = findRelevantEntries(question);
+    return {
+      answer: `${triage.isEmergency ? `⚠️ ${triage.message}\n\n` : ''}${text}`,
+      mode,
+      language,
+      provider: 'gemini',
+      triage,
+      citations: matches.flatMap((m) =>
+        m.researchHighlights.map((r) => ({ title: r.title, source: r.source, url: r.url })),
+      ),
+      disclaimer: DISCLAIMERS[language],
+    };
+  } catch {
+    return buildFallbackAnswer(question, mode, language, triage);
+  }
+}
